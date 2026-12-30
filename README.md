@@ -12,8 +12,8 @@ Deja el audio en `salidas/<nombre>/`, en wav y en mp3.
 
 ## Qué necesitas
 
-- **Una PC con Windows y gráfica** para el motor. Está probado en una AMD RX 9070 XT de 16 GB;
-  cada modelo pesa entre 5 y 6 GB. El instalador baja el binario de Windows con Vulkan.
+- **Una máquina con gráfica** para el motor; cada modelo pesa entre 5 y 6 GB. El instalador
+  detecta el sistema y baja el motor que le corresponde (tabla más abajo).
 - **Python 3.11 o más nuevo** en la máquina donde corres `voz.py`.
 - **ffmpeg** en el PATH, para el mp3 y el cambio de velocidad. Sin él solo sale el wav.
 - **Una grabación de referencia**: un wav de 10 a 30 segundos de la voz a clonar y su texto exacto.
@@ -21,11 +21,23 @@ Deja el audio en `salidas/<nombre>/`, en wav y en mp3.
 El motor puede estar en la misma máquina donde corres `voz.py` o en otra a la que llegas por SSH
 (por ejemplo, escribes en la laptop y genera la PC de escritorio).
 
+| Sistema | Motor que baja el instalador | Estado |
+|---|---|---|
+| Windows, cualquier gráfica (AMD, NVIDIA, Intel) | Vulkan | Probado de punta a punta en una AMD RX 9070 XT de 16 GB |
+| Mac con chip Apple | Metal | El instalador está probado; generar audio, no |
+| Linux x64, cualquier gráfica | Vulkan | El instalador está probado; generar audio, no |
+| Mac con Intel | Solo procesador | Sin gráfica: funciona, pero lento |
+
+La PC remota del modo SSH tiene que ser Windows; la máquina desde la que escribes puede ser cualquiera.
+Con NVIDIA también existe un motor CUDA: se baja a mano de
+[audio.cpp](https://github.com/0xShug0/audio.cpp/releases), se deja en la carpeta `motor/` y se pone
+`backend = "cuda"` en la configuración.
+
 ## Instalación
 
 ```
 pip install -r requirements.txt
-copy config.example.toml config.toml
+copy config.example.toml config.toml      (en Mac y Linux: cp)
 ```
 
 Edita `config.toml`:
@@ -40,7 +52,8 @@ Y baja el motor y los modelos, una sola vez:
 python voz.py --instalar
 ```
 
-Si la descarga se corta, vuelve a lanzar la misma orden: retoma donde quedó.
+Baja el motor de tu sistema y los modelos que tengan `url` en `config.toml`. Si la descarga se
+corta, vuelve a lanzar la misma orden: retoma donde quedó y no repite lo que ya está.
 
 ## Uso
 
@@ -100,9 +113,9 @@ propias o con permiso de la persona.
 
 ## Agregar otro modelo
 
-Cualquier modelo de clonación que soporte audio.cpp: baja su archivo `.gguf` a la carpeta
-`modelos/` del motor y añade un bloque `[modelos.<nombre>]` en `config.toml` con su `familia`
-(la que pide `audiocpp_cli --family`), su `archivo` y, si las tiene, su etiqueta de `pausa`,
+Cualquier modelo de clonación que soporte audio.cpp: añade un bloque `[modelos.<nombre>]` en
+`config.toml` con su `familia` (la que pide `audiocpp_cli --family`), su `archivo`, la `url` de
+su `.gguf` para que el instalador lo baje y, si las tiene, su etiqueta de `pausa`,
 un `prefijo` de estilo y `temperature`, `top_p`, `top_k`.
 
 En Higgs v3 las opciones `--guidance-scale`, `--speaking-rate` y `--language` del motor no

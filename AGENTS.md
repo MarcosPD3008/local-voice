@@ -108,8 +108,13 @@ El modelo lee exactamente lo que escribes. Un error de escritura sale dicho en v
   en `config.toml`. Si agregas una opción, ponla también en `config.example.toml` y en `README.md`.
 - Un solo sitio arma los argumentos del motor: `argumentos()` en `voz.py`. `remoto/ronda.ps1`
   solo los ejecuta.
+- Hay dos instaladores y los dos bajan lo mismo: `instalar_aqui()` en `voz.py` (motor en esta
+  máquina; detecta Windows, Mac o Linux con la tabla `MOTORES`) y `remoto/instalar.ps1` (motor en
+  otra PC con Windows, por SSH). Si cambias la versión del motor o un modelo, cámbialo en los dos.
 - Si cambias algo en `remoto/`, hay que volver a copiarlo a la carpeta del motor:
   `python voz.py --instalar` lo hace, y retoma las descargas sin repetirlas.
+- Solo está probado generando audio en Windows con Vulkan. En Mac y Linux el instalador está
+  probado, la generación no: si la pruebas ahí, dilo en el README con el resultado.
 - En Higgs v3 las opciones `--guidance-scale`, `--speaking-rate` y `--language` del motor no
   cambian el audio. No las añadas como ajustes: la velocidad se cambia después de generar.
 - Prueba un cambio generando una toma corta con `--semilla 7` antes y después: si no tocaste la

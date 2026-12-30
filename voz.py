@@ -7,8 +7,8 @@
 Todo lo que no es el texto sale de config.toml (copia de config.example.toml): dónde está el
 motor, qué modelos y voces hay, y los valores por defecto. Cada opción de la orden pisa al archivo.
 
-El motor (audio.cpp) puede estar en esta misma máquina o en otra PC con gráfica a la que se
-llega por SSH; lo decide `host` en la configuración. Las tomas rotas (muy largas o muy cortas
+El motor (audio.cpp) puede estar en esta misma máquina (Windows, Mac o Linux; el instalador
+detecta cuál) o en otra PC con Windows a la que se llega por SSH; lo decide `host` en la configuración. Las tomas rotas (muy largas o muy cortas
 para el texto) se descartan y se prueba otra semilla. Las buenas reciben el acabado de post.py.
 
 Cómo escribir el texto para que suene a persona y no a locutor:
@@ -19,13 +19,17 @@ Cómo escribir el texto para que suene a persona y no a locutor:
 """
 import argparse
 import json
+import platform
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import time
 import tomllib
+import urllib.request
 import wave
+import zipfile
 from pathlib import Path
 
 AQUI = Path(__file__).parent
@@ -33,6 +37,45 @@ SEMILLAS = [7, 21, 33, 48, 5, 64, 90, 12]
 # Velocidad de habla con la que se estima cuánto debería durar un texto, en palabras por segundo.
 PALABRAS_POR_SEGUNDO = 2.9
 SSH = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
+# Paquete del motor audio.cpp y forma de usar la gráfica, según sistema y procesador.
+MOTOR_VERSION = "v0.9.9"
+MOTOR_URL = "https://github.com/0xShug0/audio.cpp/releases/download/{v}/audio-{v}-bin-{paquete}"
+MOTORES = {
+    ("Windows", "x64"): ("windows-x64-vulkan.zip", "vulkan"),
+    ("Linux", "x64"): ("ubuntu-x64-vulkan.tar.gz", "vulkan"),
+    ("Darwin", "arm64"): ("macos-arm64-metal.tar.gz", "metal"),
+    ("Darwin", "x64"): ("macos-x64-cpu.tar.gz", "cpu"),
+}
+
+
+def este_sistema():
+    """(sistema, procesador) de esta máquina, con el procesador en los nombres que usa el motor."""
+    maquina = platform.machine().lower()
+    return platform.system(), {"amd64": "x64", "x86_64": "x64", "aarch64": "arm64"}.get(maquina, maquina)
+
+
+def backend_de(motor):
+    """Cómo usa el motor la gráfica. En «auto» lo decide el sistema donde corre el motor."""
+    pedido = motor.get("backend", "auto")
+    if pedido != "auto":
+        return pedido
+    if motor.get("host"):
+        return "vulkan"  # por SSH el motor corre en Windows, donde Vulkan sirve con cualquier gráfica
+    return MOTORES.get(este_sistema(), ("", "cpu"))[1]
+
+
+def cli_de(motor):
+    """Ruta del ejecutable del motor, relativa a su carpeta. Si no está declarada, se busca."""
+    if motor.get("cli"):
+        return motor["cli"]
+    if motor.get("host"):
+        return "motor/audiocpp_cli.exe"
+    carpeta = Path(motor["carpeta"])
+    for nombre in ("audiocpp_cli.exe", "audiocpp_cli"):
+        hallados = sorted((carpeta / "motor").rglob(nombre))
+        if hallados:
+            return str(hallados[0].relative_to(carpeta))
+    sys.exit(f"No encuentro el motor en {carpeta / 'motor'}. Corre: python voz.py --instalar")
 
 
 def win(ruta):
@@ -73,7 +116,7 @@ def duracion_esperada(texto, modelo):
 def argumentos(motor, modelo, toma, ref, ref_texto, salida):
     """Línea de órdenes del motor para una toma. Las rutas van tal cual las verá el motor."""
     a = ["--task", "clon", "--family", modelo["familia"], "--model", modelo["archivo"],
-         "--backend", motor.get("backend", "vulkan"), "--metrics",
+         "--backend", backend_de(motor), "--metrics",
          "--text", toma["texto"], "--out", salida,
          "--voice-ref", ref, "--reference-text", ref_texto, "--seed", str(toma["seed"])]
     for clave in ("temperature", "top_p", "top_k"):
@@ -88,7 +131,7 @@ def generar_aqui(motor, modelo, tomas, voz, crudo):
     for t in tomas:
         args = argumentos(motor, modelo, t, str(Path(voz["audio"]).resolve()), voz["texto"],
                           str((crudo / f"{t['id']}.wav").resolve()))
-        subprocess.run([str(carpeta / motor["cli"]), *args], cwd=carpeta, capture_output=True)
+        subprocess.run([str(carpeta / cli_de(motor)), *args], cwd=carpeta, capture_output=True)
 
 
 def generar_por_ssh(motor, modelo, tomas, voz, crudo):
@@ -99,7 +142,7 @@ def generar_por_ssh(motor, modelo, tomas, voz, crudo):
     subir(host, ref, f"{carpeta}/refs/")
     manifiesto = crudo / f"{ronda}.json"
     manifiesto.write_text(json.dumps({
-        "cli": win(motor["cli"]),
+        "cli": win(cli_de(motor)),
         "tomas": [{"id": t["id"], "args": argumentos(motor, modelo, t, win(f"refs/{ref.name}"), voz["texto"],
                                                      win(f"salidas/{ronda}/{t['id']}.wav"))} for t in tomas],
     }, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -118,19 +161,67 @@ def generar_por_ssh(motor, modelo, tomas, voz, crudo):
     subprocess.run(["scp", "-q", *SSH, f"{host}:{carpeta}/salidas/{ronda}/*.wav", str(crudo)])
 
 
-def instalar(motor):
-    """Deja el motor y los modelos en su carpeta. Se puede relanzar: retoma las descargas."""
-    host, carpeta = motor.get("host"), motor["carpeta"]
-    guiones = sorted((AQUI / "remoto").glob("*.ps1"))
-    if not host:
-        Path(carpeta).mkdir(parents=True, exist_ok=True)
-        for g in guiones:
-            shutil.copy(g, carpeta)
-        subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                        "-File", str(Path(carpeta) / "instalar.ps1")], check=True)
-        return
+def bajar(url, destino):
+    """Descarga un archivo grande mostrando el avance. Si ya hay una parte, sigue desde ahí."""
+    parcial = destino.with_name(destino.name + ".parcial")
+    hecho = parcial.stat().st_size if parcial.exists() else 0
+    pedido = urllib.request.Request(url, headers={"Range": f"bytes={hecho}-"} if hecho else {})
+    with urllib.request.urlopen(pedido) as r:
+        if hecho and r.status != 206:
+            hecho = 0  # el servidor no acepta continuar: se empieza de nuevo
+        total = hecho + int(r.headers.get("Content-Length", 0))
+        with open(parcial, "ab" if hecho else "wb") as f:
+            aviso = time.time()
+            while trozo := r.read(1 << 20):
+                f.write(trozo)
+                hecho += len(trozo)
+                if time.time() - aviso > 10:
+                    aviso = time.time()
+                    print(f"    {hecho >> 20} de {total >> 20} MB")
+    parcial.replace(destino)
+
+
+def instalar_aqui(motor, modelos):
+    """Baja a esta máquina el motor que corresponde a su sistema y los modelos de la configuración."""
+    carpeta = Path(motor["carpeta"])
+    for sub in ("motor", "modelos"):
+        (carpeta / sub).mkdir(parents=True, exist_ok=True)
+    sistema = este_sistema()
+    if sistema not in MOTORES:
+        sys.exit(f"No hay motor empaquetado para {sistema[0]} {sistema[1]}. Compila audio.cpp, "
+                 f"déjalo en {carpeta / 'motor'} y declara `cli` y `backend` en la configuración.")
+    paquete, backend = MOTORES[sistema]
+    if any((carpeta / "motor").rglob("audiocpp_cli*")):
+        print(f"  motor: ya está en {carpeta / 'motor'}")
+    else:
+        archivo = carpeta / paquete
+        print(f"  motor para {sistema[0]} {sistema[1]} ({backend}): {paquete}")
+        bajar(MOTOR_URL.format(v=MOTOR_VERSION, paquete=paquete), archivo)
+        if paquete.endswith(".zip"):
+            with zipfile.ZipFile(archivo) as z:
+                z.extractall(carpeta / "motor")
+        else:
+            with tarfile.open(archivo) as t:
+                t.extractall(carpeta / "motor", filter="data")
+        archivo.unlink()
+    for nombre, m in modelos.items():
+        destino = carpeta / m["archivo"]
+        if destino.exists():
+            print(f"  modelo {nombre}: ya está")
+        elif not m.get("url"):
+            print(f"  modelo {nombre}: sin `url` en la configuración; ponlo a mano en {destino}")
+        else:
+            print(f"  modelo {nombre}: bajando {destino.name}")
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            bajar(m["url"], destino)
+    print(f"Listo. Motor: {carpeta / cli_de(motor)}, usando la gráfica por {backend_de(motor)}.")
+
+
+def instalar_por_ssh(motor):
+    """Deja el motor y los modelos en la otra PC (Windows). Se puede relanzar: retoma las descargas."""
+    host, carpeta = motor["host"], motor["carpeta"]
     ssh(host, rf'powershell -NoProfile -Command "New-Item -ItemType Directory -Force {win(carpeta)} | Out-Null"')
-    for g in guiones:
+    for g in sorted((AQUI / "remoto").glob("*.ps1")):
         subir(host, g, f"{carpeta}/")
     ssh(host, rf"powershell -NoProfile -ExecutionPolicy Bypass -File {win(carpeta)}\fondo.ps1 instalar")
     print(f"Bajando motor y modelos en {host}:{carpeta} (unos 11 GB). Si se corta, relanza esta orden.")
@@ -155,6 +246,8 @@ def acabado(cruda, final, voz, cfg):
 
 
 def main():
+    # Los mensajes llevan acentos; sin esto salen rotos cuando otro programa lee la salida en Windows.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("texto", nargs="?")
     p.add_argument("--archivo", help="texto en un archivo UTF-8, en vez de pasarlo en la orden")
@@ -180,8 +273,12 @@ def main():
         sys.exit(f"No existe {ruta_cfg}. Copia config.example.toml a config.toml y ajústalo.")
     cfg = tomllib.loads(ruta_cfg.read_text(encoding="utf-8"))
     motor, gen = cfg["motor"], cfg.get("generar", {})
+    if not motor.get("host"):
+        # Con el motor en esta máquina, una carpeta relativa cuelga de la carpeta de usuario.
+        carpeta = Path(motor["carpeta"]).expanduser()
+        motor["carpeta"] = str(carpeta if carpeta.is_absolute() else Path.home() / carpeta)
     if a.instalar:
-        return instalar(motor)
+        return instalar_por_ssh(motor) if motor.get("host") else instalar_aqui(motor, cfg.get("modelos", {}))
 
     texto = Path(a.archivo).read_text(encoding="utf-8") if a.archivo else a.texto
     if not texto:
