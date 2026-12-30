@@ -1,0 +1,10 @@
+# Configuración propia: nombre de la PC, carpetas y voces de cada quien.
+config.toml
+# Grabaciones de referencia: son voces de personas, no van al repositorio.
+refs/*
+!refs/.gitkeep
+# Audios generados y tandas de prueba.
+salidas/
+rondas/
+oir.html
+__pycache__/

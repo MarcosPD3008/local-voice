@@ -1,0 +1,46 @@
+# Configuración del generador de voz. Cada valor se puede pisar desde la orden (python voz.py --help).
+
+[motor]
+# PC donde está el motor, como la conoces por SSH (ssh <host> tiene que entrar sin pedir clave).
+# Déjalo vacío si el motor está en esta misma máquina.
+host = ""
+# Carpeta del motor y los modelos, en esa PC. La crea y la llena `python voz.py --instalar`.
+carpeta = "C:/voz-motor"
+cli = "motor/audiocpp_cli.exe"
+backend = "vulkan"   # vulkan sirve en AMD, NVIDIA e Intel; también cpu, cuda
+
+[generar]
+modelo = "higgs"
+voz = "mivoz"
+tomas = 2
+velocidad = 1.0      # 1.1 = 10 % más rápido, sin cambiar el tono
+
+[salida]
+carpeta = "salidas"  # relativa a este archivo
+mp3 = true           # copia en mp3 junto al wav
+
+[acabado]
+sala = true          # ruido de sala real de la referencia, para que el silencio no suene digital
+nivel_sala_db = -58
+aire = true          # toma de aire real de la referencia en la pausa más larga
+
+# Un bloque por modelo. `archivo` es relativo a la carpeta del motor.
+[modelos.higgs]
+familia = "higgs_audio_tts"
+archivo = "modelos/higgs-audio-v3-tts-4b-q8_0.gguf"
+pausa = "<|prosody:pause|>"                # por esto se cambia [pausa] en el texto
+prefijo = "<|prosody:expressive_high|> "   # va delante del texto: hace que marque la intención
+temperature = 0.95
+top_p = 0.95
+
+[modelos.fish]
+familia = "fish_audio"
+archivo = "modelos/fish-audio-s2-pro-q8_0.gguf"
+pausa = "[short pause]"
+
+# Un bloque por voz: una grabación wav de 10 a 30 segundos y, palabra por palabra, lo que dice.
+# De ella salen el timbre, el acento y el ritmo. `audio` es relativo a este archivo.
+[voces.mivoz]
+audio = "refs/mivoz.wav"
+texto = "Aquí va, palabra por palabra, lo que dice la grabación."
+
