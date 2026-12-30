@@ -164,6 +164,10 @@ def generar_por_ssh(motor, modelo, tomas, voz, crudo):
             break
     else:
         sys.exit(f"La tanda {ronda} no terminó a tiempo. Registro:\n{registro[-800:]}")
+    # Igual que con el motor en esta máquina: un fallo que no sea de la semilla se repetiría, así que se para.
+    if "audiocpp_cli failed" in registro and "max_tokens" not in registro:
+        fallo = [linea.strip() for linea in registro.splitlines() if "audiocpp_cli failed" in linea]
+        sys.exit(f"El motor falló en {host}:\n    {fallo[0]}")
     subprocess.run(["scp", "-q", *SSH, f"{host}:{carpeta}/salidas/{ronda}/*.wav", str(crudo)])
 
 
