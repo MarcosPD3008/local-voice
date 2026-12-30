@@ -258,6 +258,7 @@ def acabado(cruda, final, voz, cfg):
 def main():
     # Los mensajes llevan acentos; sin esto salen rotos cuando otro programa lee la salida en Windows.
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("texto", nargs="?")
     p.add_argument("--archivo", help="texto en un archivo UTF-8, en vez de pasarlo en la orden")
