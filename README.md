@@ -86,6 +86,12 @@ El modelo lee tal cual lo que escribes, errores incluidos.
 
 `fluido.py` es una herramienta aparte para acortar los silencios internos de un wav.
 
+## Para agentes
+
+Si un agente (Claude Code, Copilot, Antigravity u otro) va a generar audio o a cambiar el código,
+su guía es `AGENTS.md`: cómo llamar al generador, cómo escribir el texto, qué hacer cuando falla
+y qué no debe hacer. `CLAUDE.md` apunta a esa misma guía.
+
 ## La voz de referencia manda
 
 De la grabación salen el timbre, el acento y el ritmo. Si es alguien leyendo despacio, el
@@ -102,9 +108,9 @@ un `prefijo` de estilo y `temperature`, `top_p`, `top_k`.
 En Higgs v3 las opciones `--guidance-scale`, `--speaking-rate` y `--language` del motor no
 cambian el audio; por eso la velocidad se ajusta después de generar.
 
-## Licencias de los modelos
+## Licencias
 
-Este repositorio solo trae el código. Los modelos se bajan aparte y cada uno tiene su licencia:
+El código de este repositorio es MIT (ver `LICENSE`). Los modelos se bajan aparte y cada uno tiene su licencia:
 
 - **Higgs Audio v3** (Boson AI): uso no comercial; admite contenido de creador con crédito a Boson AI.
 - **Fish Audio S2 Pro**: licencia de investigación; el uso comercial requiere licencia aparte.
