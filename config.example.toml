@@ -1,15 +1,13 @@
 # Configuración del generador de voz. Cada valor se puede pisar desde la orden (python voz.py --help).
 
 [motor]
-# PC donde está el motor, como la conoces por SSH (ssh <host> tiene que entrar sin pedir clave).
-# Déjalo vacío si el motor está en esta misma máquina.
-host = ""
-# Carpeta del motor y los modelos, en esa máquina. La crea y la llena `python voz.py --instalar`.
+# Carpeta del motor y los modelos. La crea y la llena `python voz.py --instalar`.
 carpeta = "voz-motor"   # relativa a tu carpeta de usuario si no empieza por una unidad o por /
 # Cómo usa la gráfica: auto elige según el sistema (vulkan en Windows y Linux, metal en Mac con
 # chip Apple). Se puede forzar: vulkan, metal, cuda, cpu.
 backend = "auto"
 # cli = "motor/audiocpp_cli.exe"   # solo si el ejecutable del motor no está donde lo deja el instalador
+# host = "mi-pc"                  # solo si el motor está en otra PC: ver docs/motor-en-otra-pc.md
 
 [generar]
 modelo = "higgs"

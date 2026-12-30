@@ -7,8 +7,8 @@
 Todo lo que no es el texto sale de config.toml (copia de config.example.toml): dónde está el
 motor, qué modelos y voces hay, y los valores por defecto. Cada opción de la orden pisa al archivo.
 
-El motor (audio.cpp) puede estar en esta misma máquina (Windows, Mac o Linux; el instalador
-detecta cuál) o en otra PC con Windows a la que se llega por SSH; lo decide `host` en la configuración. Las tomas rotas (muy largas o muy cortas
+El motor (audio.cpp) corre en esta misma máquina: Windows, Mac o Linux; el instalador detecta
+cuál. Opcionalmente puede estar en otra PC a la que se llega por SSH (`host` en la configuración). Las tomas rotas (muy largas o muy cortas
 para el texto) se descartan y se prueba otra semilla. Las buenas reciben el acabado de post.py.
 
 Cómo escribir el texto para que suene a persona y no a locutor:
@@ -131,7 +131,13 @@ def generar_aqui(motor, modelo, tomas, voz, crudo):
     for t in tomas:
         args = argumentos(motor, modelo, t, str(Path(voz["audio"]).resolve()), voz["texto"],
                           str((crudo / f"{t['id']}.wav").resolve()))
-        subprocess.run([str(carpeta / cli_de(motor)), *args], cwd=carpeta, capture_output=True)
+        r = subprocess.run([str(carpeta / cli_de(motor)), *args], cwd=carpeta, capture_output=True)
+        if r.returncode:
+            salida = (r.stderr + r.stdout).decode("utf-8", "replace").strip()
+            # Que una toma se desborde es cosa de la semilla y se arregla probando otra.
+            # Cualquier otro fallo es del motor o de la configuración y se repetiría igual.
+            if "max_tokens" not in salida:
+                sys.exit("El motor falló:\n    " + "\n    ".join(salida.splitlines()[-3:]))
 
 
 def generar_por_ssh(motor, modelo, tomas, voz, crudo):
@@ -302,6 +308,9 @@ def main():
         voz["audio"] = str((ruta_cfg.parent / voz["audio"]).resolve())
     if not Path(voz["audio"]).exists():
         sys.exit(f"No existe la grabación de referencia {voz['audio']}")
+
+    if not motor.get("host") and not (Path(motor["carpeta"]) / modelo["archivo"]).exists():
+        sys.exit(f"Falta el modelo {Path(motor['carpeta']) / modelo['archivo']}. Corre: python voz.py --instalar")
 
     texto = preparar(texto, modelo)
     esperada = duracion_esperada(texto, modelo)

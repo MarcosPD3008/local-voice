@@ -18,8 +18,7 @@ Deja el audio en `salidas/<nombre>/`, en wav y en mp3.
 - **ffmpeg** en el PATH, para el mp3 y el cambio de velocidad. Sin él solo sale el wav.
 - **Una grabación de referencia**: un wav de 10 a 30 segundos de la voz a clonar y su texto exacto.
 
-El motor puede estar en la misma máquina donde corres `voz.py` o en otra a la que llegas por SSH
-(por ejemplo, escribes en la laptop y genera la PC de escritorio).
+Todo corre en tu propia máquina:
 
 | Sistema | Motor que baja el instalador | Estado |
 |---|---|---|
@@ -28,7 +27,6 @@ El motor puede estar en la misma máquina donde corres `voz.py` o en otra a la q
 | Linux x64, cualquier gráfica | Vulkan | El instalador está probado; generar audio, no |
 | Mac con Intel | Solo procesador | Sin gráfica: funciona, pero lento |
 
-La PC remota del modo SSH tiene que ser Windows; la máquina desde la que escribes puede ser cualquiera.
 Con NVIDIA también existe un motor CUDA: se baja a mano de
 [audio.cpp](https://github.com/0xShug0/audio.cpp/releases), se deja en la carpeta `motor/` y se pone
 `backend = "cuda"` en la configuración.
@@ -43,7 +41,6 @@ copy config.example.toml config.toml      (en Mac y Linux: cp)
 Edita `config.toml`:
 
 1. En `[motor]`, pon en `carpeta` dónde quieres el motor y los modelos (unos 11 GB).
-   Si el motor va en otra PC, pon en `host` el nombre con el que entras por SSH sin clave.
 2. Copia tu grabación a `refs/` y declárala en `[voces.<nombre>]` con su texto palabra por palabra.
 
 Y baja el motor y los modelos, una sola vez:
@@ -110,6 +107,12 @@ y qué no debe hacer. `CLAUDE.md` apunta a esa misma guía.
 De la grabación salen el timbre, el acento y el ritmo. Si es alguien leyendo despacio, el
 resultado sale despacio y leído; si es alguien hablando suelto, sale suelto. Usa solo voces
 propias o con permiso de la persona.
+
+## Opcional: el motor en otra PC
+
+Si escribes en una laptop y la gráfica está en otra PC de tu red, `voz.py` puede mandar a generar
+allá por SSH. No hace falta para el uso normal. Está explicado en
+[docs/motor-en-otra-pc.md](docs/motor-en-otra-pc.md).
 
 ## Agregar otro modelo
 
